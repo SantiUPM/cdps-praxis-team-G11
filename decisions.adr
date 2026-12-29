@@ -1,38 +1,50 @@
-# ADR-001: [Título breve de la decisión arquitectónica]
+# ADR-001: Guardar los datos de PostgreSQL en un volumen de Docker
 
-- **Equipo:** `TEAM-XX`
-- **Estado:** `[PROPOSED | ACCEPTED | SUPERSEDED_BY_ADR-XXX]`
-- **Fecha:** `YYYY-MM-DD`
-- **Escenario:** `E1_Containers | E2_K8s_Core | E3_K8s_Resilience | E4_K8s_LLM_Optional`
-- **Fase:** `v1_VM | v2_K8s`
+- **Equipo:** `TEAM-G11`
+- **Estado:** `ACCEPTED`
+- **Fecha:** `2026-12-29`
+- **Escenario:** `E1_Containers`
+- **Fase:** `v1_VM` (la plantilla no tiene una opción para Docker sin Kubernetes)
 
 ## 1. Contexto y problema
 
-¿Qué tensión de sistemas distribuidos resuelve esta decisión? (Ej.: migración de contenedores locales a Pods replicados en Kubernetes con `ConfigMap`/`Secret` y `StatefulSet`+`PVC`; separación de sondas `readiness`/`liveness`; observabilidad con Prometheus y Grafana).
+Las páginas, los usuarios y la configuración del sitio están en PostgreSQL. Un contenedor es de usar y tirar, y el de PostgreSQL se borra y se vuelve a crear al desmontar el escenario o al cambiar su configuración.
+
+Esta decisión no cubre las imágenes y los documentos que se suben: Wagtail los guarda dentro de su propio contenedor y se pierden al recrearlo.
+
+Hay que separar la vida de los datos de la vida del contenedor. Si no, cada recreación dejaría el portal vacío.
 
 ## 2. Decisión tomada
 
-Describe la solución concreta, los componentes implicados y el diagrama ASCII de topología:
+Los ficheros de PostgreSQL se guardan en un volumen de Docker llamado `cdps-g11-pgdata`, montado en `/var/lib/postgresql/data`. El contenedor se puede borrar; el volumen se conserva salvo que se pida lo contrario con `undefine --purge-volumes`.
 
 ```text
-[Cliente] --> [Ingress / Service] --> [Pod 1..n (ConfigMap + readinessProbe)]
-                                  \-> [Prometheus / OTel Collector]
+[Cliente] --HTTP :18110--> [Wagtail] --TCP 5432--> [PostgreSQL] --> (volumen cdps-g11-pgdata)
+                           se puede recrear        se puede recrear      permanece
 ```
 
-## 3. Alternativas descartadas (mínimo 2)
+## 3. Alternativas descartadas
 
 | Alternativa considerada | Ventaja aparente | Motivo técnico de descarte |
 | :--- | :--- | :--- |
-| Alternativa A (ej. `docker-compose` único host) | Simplicidad local | Sin plano de control reconciliable ni tolerancia a caída de nodo. |
-| Alternativa B (ej. copiar HTML dentro de imagen) | Menos manifiestos | Obliga a reconstruir imágenes ante cambios de configuración. |
+| Dejar los datos dentro del contenedor | No hay que configurar nada | Al borrar el contenedor y crear otro, PostgreSQL arranca vacío |
+| Montar una carpeta del ordenador | Los ficheros se ven y se copian fácilmente | PostgreSQL escribe con su propio usuario (UID 70 en la imagen alpine) y deja la carpeta cerrada para los demás. Para leerla o borrarla haría falta `sudo`, que la CLI no puede usar. Una ruta relativa evitaría depender de cada ordenador, pero pondría los datos dentro del repositorio |
 
 ## 4. Consecuencias y nuevos modos de fallo introducidos
 
-- **Positivas:** (desacoplamiento, reproducibilidad, recuperación automática...).
-- **Costes / Riesgos:** (latencia de convergencia, sobrecarga de raspado de métricas, arranque en frío...).
-- **Cómo se verifican los riesgos en `harness.test`:** indicar qué prueba concreta demuestra que los riesgos están acotados.
+- **Positivas:** se puede recrear el contenedor sin perder páginas. El mismo `compose.yaml` funciona en los dos ordenadores, porque Docker crea el volumen si no existe.
+- **Costes / Riesgos:**
+  - El volumen está en una sola máquina. Si se rompe, se pierde todo. Un volumen no es una copia de seguridad.
+  - Cada ordenador tiene su propio volumen: los datos no se comparten entre nosotros.
+  - La contraseña se fija al crear el volumen. Si después se cambia `DB_PASSWORD`, PostgreSQL mantiene la antigua y Wagtail no puede conectarse. Hay que volver a la anterior, cambiarla dentro de PostgreSQL o empezar con un volumen nuevo.
+  - Un `undefine --purge-volumes` por error borra los datos. Por eso no es el comportamiento por defecto.
+- **Cómo se verifican los riesgos en `harness.test`:**
+  - `E1-T3` crea una página, recrea los contenedores y comprueba que cambia el ID del de PostgreSQL y que la página sigue ahí.
+  - `E1-T6` comprueba que `--purge-volumes` no deja restos.
+  - El cambio de contraseña y la pérdida de la máquina no tienen prueba automática: quedan como limitaciones conocidas.
 
 ## 5. Relación con invariantes de `spec.md`
 
-- Protege: `Invariante 1`, `Invariante 2`.
-- Rastreabilidad al prompt: referencia a la entrada `PJ-XX` en `docs/PROMPT_JOURNAL.md`.
+- Protege: `Invariante 2` (los datos sobreviven).
+- No interviene en el `Invariante 3`: si cae Wagtail, PostgreSQL sigue en marcha y los datos no corren peligro, con volumen o sin él.
+- Rastreabilidad al prompt: `pendiente` (entrada en `docs/PROMPT_JOURNAL.md`).

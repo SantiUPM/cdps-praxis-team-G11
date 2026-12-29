@@ -11,7 +11,9 @@ kubeconfig
 *.kubeconfig
 *.pem
 *.key
-*.pdf
+
+# PDF de la asignatura en la raíz (los de memoria/ sí se suben)
+/*.pdf
 
 # Python
 __pycache__/
@@ -34,6 +36,7 @@ Thumbs.db
 *.fls
 *.lof
 *.log
+!telemetry/*.log
 *.lot
 *.out
 *.synctex.gz
