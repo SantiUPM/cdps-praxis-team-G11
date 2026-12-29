@@ -11,6 +11,7 @@ kubeconfig
 *.kubeconfig
 *.pem
 *.key
+*.pdf
 
 # Python
 __pycache__/
