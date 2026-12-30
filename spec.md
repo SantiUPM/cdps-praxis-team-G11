@@ -2,7 +2,7 @@
 
 - **Escenario:** `E1_Containers` (detallado), `E2_K8s_Core` y `E3_K8s_Resilience` (previstos; se amplían al llegar a cada bloque)
 - **Versión de especificación:** `v0.1`
-- **Commit de diseño previo (Paso 0):** `pendiente` (se anota en el siguiente commit)
+- **Commit de diseño previo (Paso 0):** `7c18297` 
 - **Estado del diseño previo:** `APROBADO`
 
 ## 1. Fronteras y parámetros del sistema
