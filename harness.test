@@ -54,6 +54,11 @@ case "$SCENARIO" in
       done
     }
 
+    # Si falta Docker o la configuración, no se puede probar: ni PASS ni FAIL
+    if ! docker info >/dev/null 2>&1 || [[ ! -f "$CONFIG" ]]; then
+      echo "[INCONCLUSA] E1: falta Docker o $CONFIG"; exit 1
+    fi
+
     # Se empieza desde cero: borra los contenedores y los datos que hubiera
     "$CLI" undefine --purge-volumes
 
