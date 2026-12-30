@@ -2,13 +2,13 @@
 # harness.test — Suite de verificación de caos PRAXIS (CDPS 2026-27)
 # Uso:
 #   SCENARIO=E1 bash harness.test
-#   NAMESPACE=cdps-g07-core SCENARIO=E2 SERVICE_URL=http://127.0.0.1:8080 bash harness.test
-#   NAMESPACE=cdps-g07-core SCENARIO=E3 SERVICE_URL=http://127.0.0.1:8080 bash harness.test
-#   LLM_NS=cdps-g07-llm SCENARIO=E4 SERVICE_URL=http://127.0.0.1:8082 bash harness.test
+#   NAMESPACE=cdps-g11-core SCENARIO=E2 SERVICE_URL=http://127.0.0.1:8080 bash harness.test
+#   NAMESPACE=cdps-g11-core SCENARIO=E3 SERVICE_URL=http://127.0.0.1:8080 bash harness.test
+#   LLM_NS=cdps-g11-llm SCENARIO=E4 SERVICE_URL=http://127.0.0.1:8082 bash harness.test
 set -euo pipefail
 
-NAMESPACE="${NAMESPACE:-cdps-g07-core}"
-LLM_NS="${LLM_NS:-cdps-g07-llm}"
+NAMESPACE="${NAMESPACE:-cdps-g11-core}"
+LLM_NS="${LLM_NS:-cdps-g11-llm}"
 SCENARIO="${SCENARIO:-E2}"
 SERVICE_URL="${SERVICE_URL:-http://127.0.0.1:8080}"
 LOG_DIR="${LOG_DIR:-telemetry}"
@@ -37,8 +37,65 @@ record_result() {
 
 case "$SCENARIO" in
   E1)
-    echo "[E1] Ejecutar la batería local de Docker Compose (cli_e1.sh define/start/stop/undefine + kill + db stop)"
-    echo "  TODO: invocar vuestra batería de pruebas de E1 sobre http://127.0.0.1:<APP_PORT>/cdps-status"
+    CLI=src/e1_wagtail/cli_e1.sh
+    CONFIG=src/e1_wagtail/config.valid.env
+    URL=http://127.0.0.1:18110
+    WEB=wagtail_cdps_11
+    BD=postgres_cdps_11
+
+    # Código HTTP de una dirección (000 si nadie contesta)
+    codigo() { curl -s -o /dev/null -w '%{http_code}' --max-time 5 "$1" || true; }
+
+    # Espera hasta 60 segundos a que la web responda 200
+    esperar_200() {
+      for i in $(seq 60); do
+        if [[ "$(codigo "$URL/cdps-status")" == "200" ]]; then echo "  200 tras ${i} intentos"; return; fi
+        sleep 1
+      done
+    }
+
+    # Se empieza desde cero: borra los contenedores y los datos que hubiera
+    "$CLI" undefine --purge-volumes
+
+    echo "[E1-T1] Rechaza una configuración inválida"
+    SALIDA=0; "$CLI" define src/e1_wagtail/config.invalid.env || SALIDA=$?
+    if [[ "$SALIDA" -eq 1 ]]; then record_result "E1-T1 exit 1" "PASS"; else record_result "E1-T1 exit 1" "FAIL"; fi
+
+    echo "[E1-T2] Arranque desde cero y marca de agua"
+    "$CLI" define "$CONFIG" && "$CLI" start
+    RESPUESTA="$(curl -si "$URL/cdps-status")"; echo "$RESPUESTA"
+    if [[ "$RESPUESTA" == *"200 OK"* && "$RESPUESTA" == *"X-CDPS-Team: G11-d9e5"* && "$RESPUESTA" == *'"db_status": "ok"'* ]]; then
+      record_result "E1-T2 200 y marca de agua" "PASS"; else record_result "E1-T2 200 y marca de agua" "FAIL"; fi
+
+    echo "[E1-T3] Los datos sobreviven a borrar los contenedores"
+    docker exec "$WEB" python manage.py shell -c "from wagtail.models import Page; Page.objects.get(slug='home').add_child(instance=Page(title='Prueba', slug='prueba'))"
+    ID1="$(docker inspect -f '{{.Id}}' "$BD")"
+    "$CLI" undefine && "$CLI" define "$CONFIG" && "$CLI" start
+    ID2="$(docker inspect -f '{{.Id}}' "$BD")"
+    echo "  PostgreSQL: ${ID1:0:12} -> ${ID2:0:12}"
+    if [[ "$ID1" != "$ID2" && "$(codigo "$URL/prueba/")" == "200" ]]; then
+      record_result "E1-T3 persistencia" "PASS"; else record_result "E1-T3 persistencia" "FAIL"; fi
+
+    echo "[E1-T4] Wagtail se cae por dentro y Docker lo reinicia"
+    # Con "docker kill" no se reinicia: Docker lo cuenta como parada manual
+    docker exec "$WEB" sh -c 'kill -QUIT 1'
+    sleep 1; CAIDA="$(codigo "$URL/cdps-status")"; echo "  durante la caída: $CAIDA"
+    esperar_200
+    if [[ "$CAIDA" != "200" && "$(docker inspect -f '{{.RestartCount}}' "$WEB")" -ge 1 && "$(codigo "$URL/cdps-status")" == "200" ]]; then
+      record_result "E1-T4 reinicio automático" "PASS"; else record_result "E1-T4 reinicio automático" "FAIL"; fi
+
+    echo "[E1-T5] Sin base de datos responde 503 y luego se recupera"
+    docker stop "$BD"
+    CAIDA="$(codigo "$URL/cdps-status")"; echo "  sin base de datos: $CAIDA"
+    docker start "$BD"
+    esperar_200
+    if [[ "$CAIDA" == "503" && "$(codigo "$URL/cdps-status")" == "200" ]]; then
+      record_result "E1-T5 503 y recuperación" "PASS"; else record_result "E1-T5 503 y recuperación" "FAIL"; fi
+
+    echo "[E1-T6] Limpieza completa"
+    "$CLI" undefine --purge-volumes
+    RESTOS="$(docker ps -aq --filter name=_cdps_11; docker volume ls -q --filter name=cdps-g11; docker network ls -q --filter name=cdps-g11)"
+    if [[ -z "$RESTOS" ]]; then record_result "E1-T6 no queda nada" "PASS"; else record_result "E1-T6 no queda nada" "FAIL"; fi
     ;;
 
   E2)

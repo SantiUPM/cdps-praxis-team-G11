@@ -1,0 +1,100 @@
+=== PRAXIS Chaos Harness | Scenario=E1 | NS=cdps-g11-core | 20261230T130634 ===
+cdps-g11-pgdata
+Todo desmontado y datos borrados.
+[E1-T1] Rechaza una configuración inválida
+ERROR: src/e1_wagtail/config.invalid.env no es válido:
+  - APP_PORT debe ser un número entre 18110 y 18119
+  - DJANGO_SECRET_KEY necesita al menos 32 caracteres
+  - DB_PASSWORD necesita al menos 12 caracteres
+  - DB_USER no puede ser un usuario administrador
+  - PROJECT_NAME debe empezar por cdps-g11- y usar solo a-z, 0-9 y -
+  - TEAM_ID debe ser G11
+  - TEAM_HASH debe ser d9e5
+  - SITE_TITLE debe ser CDPS 26-27 · Equipo G11 · Grupo-G11
+[PASS] E1-T1 exit 1
+[E1-T2] Arranque desde cero y marca de agua
+Configuración válida, guardada en .active.env
+ Network cdps-g11-net Creating 
+ Volume cdps-g11-pgdata Creating 
+ Volume cdps-g11-pgdata Created 
+ Network cdps-g11-net Created 
+ Container postgres_cdps_11 Creating 
+ Container postgres_cdps_11 Created 
+ Container wagtail_cdps_11 Creating 
+ Container wagtail_cdps_11 Created 
+ Container postgres_cdps_11 Starting 
+ Container postgres_cdps_11 Started 
+ Container postgres_cdps_11 Waiting 
+ Container postgres_cdps_11 Healthy 
+ Container wagtail_cdps_11 Starting 
+ Container wagtail_cdps_11 Started 
+Listo en 10.6 segundos
+HTTP/1.1 200 OK
+Server: gunicorn
+Date: Wed, 30 Dec 2026 12:06:52 GMT
+Connection: close
+Content-Type: application/json
+Cache-Control: no-store
+X-Frame-Options: DENY
+Content-Length: 189
+X-CDPS-Team: G11-d9e5
+X-Content-Type-Options: nosniff
+Referrer-Policy: same-origin
+Cross-Origin-Opener-Policy: same-origin
+
+{"team_id": "G11", "team_hash": "d9e5", "stage": "E1", "hostname": "f2deb200a3ca", "db_status": "ok", "db_latency_ms": 8.57, "wagtail_version": "6.3.8", "timestamp": "2026-12-30T12:06:52Z"}
+[PASS] E1-T2 200 y marca de agua
+[E1-T3] Los datos sobreviven a borrar los contenedores
+ Container wagtail_cdps_11 Stopping 
+ Container wagtail_cdps_11 Stopped 
+ Container wagtail_cdps_11 Removing 
+ Container wagtail_cdps_11 Removed 
+ Container postgres_cdps_11 Stopping 
+ Container postgres_cdps_11 Stopped 
+ Container postgres_cdps_11 Removing 
+ Container postgres_cdps_11 Removed 
+ Network cdps-g11-net Removing 
+ Network cdps-g11-net Removed 
+Todo desmontado. Los datos se conservan.
+Configuración válida, guardada en .active.env
+ Network cdps-g11-net Creating 
+ Network cdps-g11-net Created 
+ Container postgres_cdps_11 Creating 
+ Container postgres_cdps_11 Created 
+ Container wagtail_cdps_11 Creating 
+ Container wagtail_cdps_11 Created 
+ Container postgres_cdps_11 Starting 
+ Container postgres_cdps_11 Started 
+ Container postgres_cdps_11 Waiting 
+ Container postgres_cdps_11 Healthy 
+ Container wagtail_cdps_11 Starting 
+ Container wagtail_cdps_11 Started 
+Listo en 3.5 segundos
+  PostgreSQL: 70591a7113e3 -> 33bf9400861c
+[PASS] E1-T3 persistencia
+[E1-T4] Wagtail se cae por dentro y Docker lo reinicia
+  durante la caída: 000
+  200 tras 4 intentos
+[PASS] E1-T4 reinicio automático
+[E1-T5] Sin base de datos responde 503 y luego se recupera
+postgres_cdps_11
+  sin base de datos: 503
+postgres_cdps_11
+  200 tras 2 intentos
+[PASS] E1-T5 503 y recuperación
+[E1-T6] Limpieza completa
+ Container wagtail_cdps_11 Stopping 
+ Container wagtail_cdps_11 Stopped 
+ Container wagtail_cdps_11 Removing 
+ Container wagtail_cdps_11 Removed 
+ Container postgres_cdps_11 Stopping 
+ Container postgres_cdps_11 Stopped 
+ Container postgres_cdps_11 Removing 
+ Container postgres_cdps_11 Removed 
+ Volume cdps-g11-pgdata Removing 
+ Network cdps-g11-net Removing 
+ Volume cdps-g11-pgdata Removed 
+ Network cdps-g11-net Removed 
+Todo desmontado y datos borrados.
+[PASS] E1-T6 no queda nada
+=== Summary: survived=6/6 | log=telemetry/chaos_E1_20261230T130634.log ===
