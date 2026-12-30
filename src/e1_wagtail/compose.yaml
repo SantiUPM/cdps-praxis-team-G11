@@ -1,0 +1,62 @@
+# Los valores ${...} salen del fichero .env
+name: ${PROJECT_NAME}
+
+services:
+  # La base de datos
+  db:
+    image: postgres:16-alpine
+    container_name: postgres_cdps_11
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${DB_NAME}
+      POSTGRES_USER: ${DB_USER}
+      POSTGRES_PASSWORD: ${DB_PASSWORD}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - cdps-net
+    # Docker pregunta cada 3 segundos si la base de datos está lista
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U ${DB_USER} -d ${DB_NAME}"]
+      interval: 3s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+
+  # La web
+  web:
+    build: .
+    image: cdps-wagtail:g11
+    container_name: wagtail_cdps_11
+    restart: unless-stopped
+    # No arranca hasta que la base de datos responde
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      CDPS_STAGE: E1
+      TEAM_ID: ${TEAM_ID}
+      TEAM_HASH: ${TEAM_HASH}
+      SITE_TITLE: ${SITE_TITLE}
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY}
+      DJANGO_DEBUG: ${DJANGO_DEBUG}
+      ALLOWED_HOSTS: ${ALLOWED_HOSTS}
+      DB_HOST: db
+      DB_NAME: ${DB_NAME}
+      DB_USER: ${DB_USER}
+      DB_PASSWORD: ${DB_PASSWORD}
+    ports:
+      - "${APP_PORT}:8000"
+    networks:
+      - cdps-net
+
+# La red privada que comparten las dos
+networks:
+  cdps-net:
+    name: cdps-g11-net
+    driver: bridge
+
+# El disco donde se guardan los datos
+volumes:
+  pgdata:
+    name: cdps-g11-pgdata
