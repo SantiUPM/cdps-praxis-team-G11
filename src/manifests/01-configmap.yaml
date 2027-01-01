@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+ name: wagtail-config
+ namespace: cdps-g11-core
+data:
+ CDPS_STAGE: "E2"
+ TEAM_ID: "G11"
+ TEAM_HASH: "d9e5"
+ SITE_TITLE: "CDPS 26-27 · Equipo G11 · Grupo-G11"
+ CDPS_READINESS_ALIAS: "health-g11"
+ DB_HOST: "postgres"
+ DB_NAME: "wagtail_cdps"
+ DJANGO_DEBUG: "false"
+ ALLOWED_HOSTS: "localhost,127.0.0.1,wagtail"
