@@ -1,0 +1,72 @@
+apiVersion: v1
+kind: Service
+metadata:
+ name: postgres
+ namespace: cdps-g11-core
+spec:
+ selector:
+  app: postgres
+ ports:
+  - port: 5432
+
+---
+
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+ name: postgres
+ namespace: cdps-g11-core
+spec:
+ serviceName: postgres
+ replicas: 1
+ selector:
+  matchLabels:
+   app: postgres
+ template:
+  metadata:
+   labels:
+    app: postgres
+  spec:
+   containers:
+    - name: postgres
+      image: postgres:16-alpine
+      ports:
+       - containerPort: 5432
+      env:
+       - name: POSTGRES_DB
+         valueFrom:
+          configMapKeyRef:
+           name: wagtail-config
+           key: DB_NAME
+       - name: POSTGRES_USER
+         valueFrom:
+          secretKeyRef:
+           name: wagtail-secret
+           key: DB_USER
+       - name: POSTGRES_PASSWORD
+         valueFrom:
+          secretKeyRef:
+           name: wagtail-secret
+           key: DB_PASSWORD
+      readinessProbe:
+       exec:
+        command: ["sh", "-c", "pg_isready -h 127.0.0.1 -U $POSTGRES_USER -d $POSTGRES_DB"]
+       periodSeconds: 5
+      resources:
+       requests:
+        cpu: 100m
+        memory: 192Mi
+       limits:
+        cpu: 400m
+        memory: 384Mi
+      volumeMounts:
+       - name: pgdata
+         mountPath: /var/lib/postgresql/data
+ volumeClaimTemplates:
+  - metadata:
+     name: pgdata
+    spec:
+     accessModes: ["ReadWriteOnce"]
+     resources:
+      requests:
+       storage: 1Gi
